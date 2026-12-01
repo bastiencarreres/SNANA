@@ -14250,7 +14250,10 @@ void  gen_modelPar_SALT2(int OPT_FRAME) {
     // now compute x0 parameter from MU and the alpha,beta params.
     GENLC.SALT2x0 = SALT2x0calc(GENLC.SALT2alpha, GENLC.SALT2beta, 
 				GENLC.SALT2x1, GENLC.SALT2c, GENLC.DLMU );
-    
+
+    // SIMLIB header SALT2x0 overrides computed value
+    if ( SIMLIB_HEADER.SALT2x0_USE ) { GENLC.SALT2x0 = SIMLIB_HEADER.SALT2x0; }
+
     GENLC.SALT2mB = SALT2mBcalc(GENLC.SALT2x0);
 
     /*
@@ -22161,7 +22164,9 @@ void init_SIMLIB_HEADER(void) {
 
   init_GENGAUSS_ASYM( &SIMLIB_HEADER.GENGAUSS_PEAKMJD, (double)999. ) ;
   init_GENGAUSS_ASYM( &SIMLIB_HEADER.GENGAUSS_SALT2x1, (double)999. ) ;
-  init_GENGAUSS_ASYM( &SIMLIB_HEADER.GENGAUSS_SALT2c,  (double)999. ) ;  
+  init_GENGAUSS_ASYM( &SIMLIB_HEADER.GENGAUSS_SALT2c,  (double)999. ) ;
+  SIMLIB_HEADER.SALT2x0_USE = false ;
+  SIMLIB_HEADER.SALT2x0     = -9.0 ;
 
   sprintf(SIMLIB_HEADER.FIELD,"%s", SIMLIB_GLOBAL_HEADER.FIELD);
 
@@ -22509,6 +22514,12 @@ void parse_SIMLIB_GENRANGES(char **WDLIST ) {
       SIMLIB_HEADER.GENGAUSS_SALT2x1.SIGMA[0] = TMPVAL ;
       SIMLIB_HEADER.GENGAUSS_SALT2x1.SIGMA[1] = TMPVAL ;
     } 
+    // force exact SALT2x0 (replicate a sample)
+    if ( strcmp(KEY,"SALT2x0:") == 0 ) {
+      sscanf(WDLIST[1], "%le", &TMPVAL ) ;
+      SIMLIB_HEADER.SALT2x0     = TMPVAL ;
+      SIMLIB_HEADER.SALT2x0_USE = true ;
+    }
   }  // end RDFLAG_SALT2
 
 
@@ -26882,6 +26893,8 @@ void init_genmodel(void) {
               can return without time-consuming model init.
  
  Jul 28 2025: pass NAMES_HOSTPAR to init_genmag_BAYESN
+
+ Dec 01 2026: new SIMLIB header key SALT2x0 (forces x0; needs USE_SIMLIB_SALT2)
 
   ************/
 

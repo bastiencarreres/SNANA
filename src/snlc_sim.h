@@ -1665,6 +1665,8 @@ struct SIMLIB_HEADER {
   GENGAUSS_ASYM_DEF GENGAUSS_PEAKMJD ;
   GENGAUSS_ASYM_DEF GENGAUSS_SALT2x1 ;
   GENGAUSS_ASYM_DEF GENGAUSS_SALT2c ;
+  bool   SALT2x0_USE ;   // force SALT2x0 from header (replicate sample)
+  double SALT2x0 ;
   double GENRANGE_REDSHIFT[2] ;
   double CUTWIN_REDSHIFT[2] ;
 
