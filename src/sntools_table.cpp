@@ -45,9 +45,8 @@
  Nov 04 2023: add VBOSE arg to CDTOPDIR_OUTPUT to enable codes to
               suppress output for long batch jobs.
 
- Nov 09 2026: refactor only (no functional change): move all SNLCPAK and
-   [Claude]   SPECPAK functions to sntools_hpak_legacy.cpp, and their
-              declarations to sntools_hpak_legacy.h, in preparation for removal.
+ Dec 03 2026: remove obsolete SNLCPAK/SPECPAK code (HPAK_LEGACY) and MARZ
+              output option. SNLCPAK_USE_ROOT -> ROOT_OUTPUT_OPEN.
 
 ************************************************/
 
@@ -66,9 +65,6 @@
 #include "sndata.h"
 #include "sntools_table.h"
 
-#ifdef HPAK_LEGACY
-#include "sntools_hpak_legacy.h"   // SNLCPAK/SPECPAK decl (also pulled in by sntools_table.h; guarded)
-#endif
 
 // include the package-specific code(s) here.
 
@@ -84,10 +80,6 @@
 #include "cnpy.cpp"
 #include "cnpy.h"    
 #include "sntools_table_npz.c"
-#endif
-
-#ifdef USE_MARZ
-#include "sntools_table_marz.c"
 #endif
 
 
@@ -167,11 +159,6 @@ void TABLEFILE_INIT(void) {
   // useful string for cast manipulations
   sprintf(CCAST_TABLEVAR," CISF---D-------L--" );
 
-  // global init for for SNLCPAK & SPECPAK
-#ifdef HPAK_LEGACY
-  HPAK_INIT(); 
-#endif
-
 
 #ifdef USE_TEXT
   FILEPREFIX_TEXT[0] = 0 ;
@@ -201,10 +188,6 @@ int get_TABLEFILE_TYPE(char *FILENAME) {
 
 #ifdef USE_TEXT
   if ( ISFILE_TEXT (FILENAME) ) { return IFILETYPE_TEXT ; }
-#endif
-
-#ifdef USE_MARZ
-  if ( ISFILE_MARZ (FILENAME) ) { return IFILETYPE_MARZ ; }
 #endif
 
   // if we get here we did not find a valid type so return null value
@@ -304,7 +287,7 @@ int TABLEFILE_OPEN(char *FILENAME, char *STRINGOPT, char *callFun) {
 
 
   // make sure table file has some kind of extension (Jan 2020)
-  if ( TYPE_FLAG == IFILETYPE_ROOT  ||  TYPE_FLAG==IFILETYPE_MARZ ) {
+  if ( TYPE_FLAG == IFILETYPE_ROOT ) {
     if ( strchr(FILENAME,'.') == NULL ) {
       sprintf(MSGERR1,"Missing extension for FILENAME = '%s' ", FILENAME);
       sprintf(MSGERR2,"Add valid extension: "
@@ -336,11 +319,6 @@ int TABLEFILE_OPEN(char *FILENAME, char *STRINGOPT, char *callFun) {
     // Oct 2014: this works for read-mode only because for writing
     // FILENAME is a prefix.
     if ( ISFILE_TEXT(FILENAME) )  {  TYPE_FLAG = IFILETYPE_TEXT ; }
-    if ( TYPE_FLAG > 0 ) { goto ISFILE_DONE ; }
-#endif
-
-#ifdef USE_MARZ
-    if ( ISFILE_MARZ(FILENAME) )  {  TYPE_FLAG = IFILETYPE_MARZ ; }
     if ( TYPE_FLAG > 0 ) { goto ISFILE_DONE ; }
 #endif
 
@@ -450,12 +428,6 @@ int TABLEFILE_OPEN(char *FILENAME, char *STRINGOPT, char *callFun) {
 #endif
 
 
-#ifdef USE_MARZ
-  if ( TYPE_FLAG == IFILETYPE_MARZ ) {
-    OPEN_MARZFILE(FILENAME, &IERR);
-    NOPEN_TABLEFILE++ ;
-  }
-#endif
   
 
   // store USE-flag and filename
@@ -543,10 +515,6 @@ void TABLEFILE_CLOSE(char *FILENAME) {
 #endif
 
   
-#ifdef USE_MARZ
-  if(TYPE_FLAG == IFILETYPE_MARZ ) 
-    { CLOSE_MARZFILE(FILENAME); }
-#endif
  
 
   // ----------------------------------------------
@@ -681,12 +649,6 @@ void SNTABLE_CREATE(int IDTABLE, char *TBNAME, char *PGNAME, char *TEXT_FORMAT) 
 
   NVAR_ADDCOL_TOT = 0; // Mar 28 2016
 
-#ifdef USE_MARZ
-  USE = USE_TABLEFILE[OPENFLAG_NEW][IFILETYPE_MARZ] ;
-  if ( USE && IDTABLE == TABLEID_MARZ ) 
-    { SNTABLE_CREATE_MARZ(IDTABLE,TBNAME);  return; } 
-#endif
-  
 #ifdef USE_ROOT
   USE = USE_TABLEFILE[OPENFLAG_NEW][IFILETYPE_ROOT] ; 
   if ( USE ) { SNTABLE_CREATE_ROOT(IDTABLE,TBNAME);  }
@@ -2957,7 +2919,7 @@ void SNHIST_INIT(int NDIM, int ID, char *TITLE,
   
 
 #ifdef USE_ROOT
-  if ( SNLCPAK_USE_ROOT ) 
+  if ( ROOT_OUTPUT_OPEN ) 
     { SNHIST_INIT_ROOT( NDIM, ID, TITLE, NBIN, XMIN, XMAX ) ; }
 #endif
 
@@ -2974,7 +2936,7 @@ void SNHIST_FILL(int NDIM, int ID, double *VALUE, double WGT) {
   // ---------------- BEGIN ----------
   
 #ifdef USE_ROOT
-  if ( SNLCPAK_USE_ROOT ) 
+  if ( ROOT_OUTPUT_OPEN ) 
     { SNHIST_FILL_ROOT(NDIM,ID,VALUE,WGT); }
 #endif
 
@@ -3104,7 +3066,7 @@ void MAKEDIR_OUTPUT( char *CCID, int CID ) {
   if ( NOPEN_TABLEFILE == 0 ) { return ; }
 
 #ifdef USE_ROOT
-  if ( SNLCPAK_USE_ROOT ) { MAKEDIR_ROOT(CCID,CID); }
+  if ( ROOT_OUTPUT_OPEN ) { MAKEDIR_ROOT(CCID,CID); }
 #endif
 
 #ifdef USE_TEXT
@@ -3132,7 +3094,7 @@ void CDTOPDIR_OUTPUT(int VBOSE) {
 
 #ifdef USE_ROOT
   NEW = USE_TABLEFILE[OPENFLAG_NEW][IFILETYPE_ROOT] ;
-  if ( NEW && SNLCPAK_USE_ROOT )  { CDTOPDIR_ROOT(VBOSE);  }
+  if ( NEW && ROOT_OUTPUT_OPEN )  { CDTOPDIR_ROOT(VBOSE);  }
 #endif
   
 } // end of CDTOPDIR_OUTPUT
@@ -3142,13 +3104,6 @@ void cdtopdir_output__ (int *VBOSE) {
 }
 
 
-// ==========================================
-//   Legacy SNLCPAK and SPECPAK functions (moved Nov 09 2026)
-// ==========================================
-
-#ifdef HPAK_LEGACY
-#include "sntools_hpak_legacy.cpp"
-#endif
 
 // ===============================================
 char *replace_str(char *st, const char *orig, const char *repl) {
@@ -3296,35 +3251,6 @@ int ISFILE_NPZ(char *fileName) {
 
 } // end ISFILE_NPZ
 
-// ==============================              
-int ISFILE_MARZ(char *fileName) {
-
-  // Created May 2 2020 by R.Kessler
-  // To be a MARZ file, filename must
-  //  * have fits extension
-  //  * have marz or MARZ in the name.
-
-  bool ISFITS = false ;
-  bool ISMARZ = false ;
-  // --------------- BEGIN ---------------
-
-  // if fileName is blank then return 0 since we don't know what it is.
-  if ( strlen(fileName) == 0 ) { return 0; }
-
-  // ------ must have .fits suffix -------------
-
-  if ( strstr(fileName, ".fits" ) != NULL )  { ISFITS = true ; }
-  if ( !ISFITS ) { return 0; }
-
-  // ----- must have marz or MARZ somewhere in file name ------
-  if ( strstr(fileName, "marz" ) != NULL )  { ISMARZ = true ; }
-  if ( strstr(fileName, "MARZ" ) != NULL )  { ISMARZ = true ; }
-  if ( !ISMARZ ) { return 0; }
-
-  // if we get here, it's a valid MARZ file
-  return 1 ;
-  
-} // end ISFILE_MARZ
 
 
 // =============================================================

@@ -65,12 +65,13 @@ int init_genmag_salt2__(char *model_version, char *model_extrap,
 
 void genmag_salt2__(int *OPTMASK, int *ifilt,
 		    double *parList_SN, double *parList_HOST, double *mwebv,
-		    double *z, double *z_forErr, int *nobs, double *Tobs_list,
+		    double *z, double *z_forErr, double *peakMJD, int *nobs, double *Tobs_list,
 		    double *wavecor_list,
+		    double *prop_detcor_list, 
 		    double *magobs_list, double *magerr_list ) {
 
   genmag_SALT2(*OPTMASK, *ifilt, parList_SN, parList_HOST, *mwebv,
-	       *z, *z_forErr, *nobs, Tobs_list, wavecor_list,
+	       *z, *z_forErr, *peakMJD, *nobs, Tobs_list, wavecor_list, prop_detcor_list, 
 	       magobs_list, magerr_list );
 }
 
@@ -271,7 +272,6 @@ int init_genmag_SALT2(char *MODEL_VERSION, char *MODEL_EXTRAP_LATETIME,
     printf("\t Re-init %s -> skip reading files. \n", version);
     fflush(stdout);
     init_SALT2interp_SEDFLUX();
-    // xxx mark delete May 8 2025    init_SALT2interp_ERRMAP();
     SKIPREAD = 1;  // set logical in case we need it later
     return retval ;
   }
@@ -354,7 +354,6 @@ int init_genmag_SALT2(char *MODEL_VERSION, char *MODEL_EXTRAP_LATETIME,
 
   // init interp (for splines only)
   init_SALT2interp_SEDFLUX();
-  // xxx mark delete May 8 2025  init_SALT2interp_ERRMAP();
 
   NCALL_DBUG_SALT2 = 0;
 
@@ -2057,9 +2056,11 @@ void genmag_SALT2(
 		  ,double mwebv   // (I) Galactic extinction: E(B-V)
 		  ,double z       // (I) Supernova redshift
 		  ,double z_forErr// (I) z used for error calc (Mar 2018)
+		  ,double peakMJD // (I) for time dependent corrections only (e.g Ice in roman)
 		  ,int    Nobs         // (I) number of epochs
 		  ,double *Tobs_list   // (I) list of Tobs (w.r.t peakMJD)
 		  ,double *wavecor_list    // (I) filter wavecor, A (Aug 2026)
+		  ,double *prop_detcor_list // (I) (e.g time dependent ice in roman)
 		  ,double *magobs_list  // (O) observed mag values
 		  ,double *magerr_list  // (O) model mag errors
 		  ) {
@@ -2118,7 +2119,7 @@ void genmag_SALT2(
     ;
     
 
-  double fluxmin = 1.0E-30,  epsT = 1.0E-5, wavecor=0.0 ;
+  double fluxmin = 1.0E-30,  epsT = 1.0E-5, wavecor=0.0 , prop_detcor= -9.0 ;
 
 
   char *cfilt;
@@ -2183,13 +2184,20 @@ void genmag_SALT2(
     }
     
     if (DO_DETCOR_SALT2) {
-      // need MJD 
-      // get property (ice thickness) = GET_DETCOR_PROP(MJD)
-      // get ratio vs wavelength = GET_DETCOR_RATIO(double prop, double *ratio_out) 
-      // where RATIO = trans (prop) / trans (prop=0)
-      // 
-      // get_ZP_MODEL_DETCOR_SEDMODEL(ifilt, detcor(prop), &ZP_MODEL); // per-epoch ZP_MODEL
+      // Dec 1 2026: DETCOR property (e.g. ice thickness) for this epoch,
+      // computed by caller from MJD (GET_PROP_DETCOR); -9 = no ice (peak-mag epoch)
+      prop_detcor = prop_detcor_list[epobs];
+
+      if ( prop_detcor > -8.0 )
+        { get_ZP_MODEL_DETCOR_SEDMODEL(ifilt, prop_detcor, &ZP_MODEL); } // per-epoch ZP_MODEL
+      else
+        { ZP_MODEL = FILTER_SEDMODEL[ifilt].ZP_MODEL ; } // no ice: nominal ZP
+
+      // next: pass prop_detcor to INTEG_zSED_SALT2 -> get_LAMTRANS_SEDMODEL,
+      // where TRANS *= interp_detcor_ratio(prop_detcor, LAM)
+      // xyz
     }
+
 
     Tobs    = Tobs_list[epobs];
     Trest   = Tobs / z1 ;
@@ -3632,15 +3640,12 @@ void genSpec_SALT2(double *parList_SN, double *parList_HOST, double mwebv,
     GENFLUX = GENFLUX_LIST[ilam] ;
     LAM     = SPECTROGRAPH_SEDMODEL.LAMAVG_LIST[ilam] ;
     ZP      = SPECTROGRAPH_SEDMODEL.ZP_LIST[ilam] ;
-    // xxx mark delete Nov 9 2026 FTMP    = (LAM/hc) * GENFLUX * MWXT_FRAC; 
     FTMP    = (LAM/hc) * GENFLUX ;  
     
-    // xxxxxxxxx mark delete Nov 9 2026 xxxxxxxx
     if ( RESTORE_MWXT_BUG ) { 
       MWXT_FRAC  = SEDMODEL_TABLE_MWXT_FRAC[JFILT_SPECTROGRAPH][ilam] ;
       FTMP *= MWXT_FRAC ;
     }
-    // xxxxxxxx end mark xxxxxxxx
 
     /*xxxx
     printf(" xxx %s: ilam=%d LAM=%.1f ZP=%.3f  GENFLUX=%le\n",
